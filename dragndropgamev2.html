@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Kana Bento – Drag & Drop</title>
+<style>
+  :root{
+    --bg1:#0b1e3a; --bg2:#102e5d; --bg3:#0b1e3a;
+    --panel:#143d6b; --panel2:#0f2b4e;
+    --accent:#66ffcc; --accent2:#ffd166; --accent3:#ff6b6b;
+    --tile:#ff6f91; --tile2:#ffd166; --tile3:#87e8de; --tile4:#a29bfe;
+    --text:#f8fbff; --shadow:rgba(0,0,0,.25);
+  }
+
+  body{
+    margin:0; font-family:"Trebuchet MS",system-ui,-apple-system,Segoe UI,Roboto,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif;
+    color:var(--text); overflow-x:hidden; min-height:100vh;
+    background:
+      radial-gradient(ellipse at 50% -20%, #1b3b6b 0%, transparent 60%),
+      linear-gradient(180deg,var(--bg1),var(--bg2) 40%, var(--bg3));
+  }
+  .parallax{ position:fixed; inset:0; z-index:-2; pointer-events:none }
+  .layer{ position:absolute; inset:0; opacity:.15; background-repeat:repeat; animation: drift linear infinite }
+  .layer.clouds{
+    background-image:url("data:image/svg+xml;utf8,\
+      <svg xmlns='http://www.w3.org/2000/svg' width='160' height='80' viewBox='0 0 160 80'>\
+        <g fill='%23ffffff'><ellipse cx='40' cy='40' rx='30' ry='18'/>\
+        <ellipse cx='70' cy='35' rx='28' ry='16'/>\
+        <ellipse cx='100' cy='42' rx='26' ry='14'/></g></svg>");
+    background-size:240px 120px; animation-duration:120s;
+  }
+  .layer.sushi{
+    background-image:url("data:image/svg+xml;utf8,\
+      <svg xmlns='http://www.w3.org/2000/svg' width='220' height='140' viewBox='0 0 220 140'>\
+        <text x='20' y='85' font-size='56'>🍣</text>\
+        <text x='95' y='85' font-size='56'>🍙</text>\
+        <text x='170' y='85' font-size='56'>🍘</text></svg>");
+    background-size:300px 180px; animation-duration:220s; opacity:.12;
+  }
+  @keyframes drift{from{background-position:0 0} to{background-position:-10000px 0}}
+
+  header{
+    display:flex; align-items:center; justify-content:space-between;
+    gap:12px; padding:14px 18px; position:sticky; top:0; z-index:10;
+    background:linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,.10));
+    backdrop-filter: blur(6px);
+    border-bottom:1px solid rgba(255,255,255,.08);
+  }
+  .brand{ display:flex; align-items:center; gap:12px; font-weight:900; letter-spacing:.5px }
+  .brand .logo{ font-size:28px; filter: drop-shadow(0 2px 2px var(--shadow)) }
+  .brand span{ font-size:20px }
+  .controls{ display:flex; gap:10px; flex-wrap:wrap }
+  button,.mode-btn{
+    border:0; padding:10px 14px; border-radius:14px; font-weight:800;
+    background:linear-gradient(180deg,var(--accent),#35d7af);
+    color:#073b3a; box-shadow:0 6px 0 #1aa387,0 12px 24px var(--shadow);
+    cursor:pointer; transition:transform .06s, box-shadow .06s, filter .15s;
+  }
+  button.secondary{ background:linear-gradient(180deg,var(--accent2),#ffb703);
+    box-shadow:0 6px 0 #e08c00,0 12px 24px var(--shadow)}
+  button.warn{ background:linear-gradient(180deg,var(--accent3),#ff3b3b);
+    box-shadow:0 6px 0 #cf2d2d,0 12px 24px var(--shadow)}
+  button:active,.mode-btn:active{ transform:translateY(2px); box-shadow:0 4px 0 rgba(0,0,0,.3) }
+
+  .hud{ display:flex; gap:14px; align-items:center; flex-wrap:wrap }
+  .badge{
+    background:linear-gradient(180deg,#233a6b,#122651); border:1px solid rgba(255,255,255,.09);
+    padding:8px 12px; border-radius:12px; font-weight:800; letter-spacing:.3px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 8px 24px rgba(0,0,0,.25);
+  }
+
+  main{ max-width:1100px; margin:18px auto 80px; padding:0 16px }
+  .menu{ display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); margin:18px 0 20px }
+  .mode-btn{ font-size:16px }
+  .panel{
+    background:linear-gradient(180deg,var(--panel),var(--panel2));
+    border:1px solid rgba(255,255,255,.06);
+    box-shadow:0 20px 40px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.06);
+    padding:16px; border-radius:20px; margin-top:12px;
+  }
+
+  /* Grid */
+  .grid{
+    display:grid; gap:8px; justify-items:center; align-items:center;
+    grid-template-columns:repeat(10,minmax(70px,1fr));
+  }
+  .cell{
+    width:100%; aspect-ratio:1.25/1; border-radius:14px;
+    display:flex; align-items:center; justify-content:center; text-align:center;
+    background:linear-gradient(180deg,#ffb26b,#ff8c42);
+    color:#2b1a03; font-weight:900; font-size:20px; position:relative;
+    box-shadow:0 8px 0 #d46b19,0 16px 26px var(--shadow); border:2px solid rgba(0,0,0,.1);
+  }
+  .cell[data-filled="true"]{
+    background:linear-gradient(180deg,#7cf5a2,#49cc77); box-shadow:0 8px 0 #2ea65a,0 16px 26px var(--shadow);
+  }
+  .cell .hint{ position:absolute; bottom:6px; right:8px; font-size:12px; opacity:.55; font-weight:800 }
+
+  /* Hide hints when toggled off */
+  .hide-hints .hint{ display:none !important }
+
+  /* Tile tray */
+  .bank{
+    display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:center; padding:14px; min-height:108px;
+    background:linear-gradient(180deg,#18315a,#0f2444); border:1px solid rgba(255,255,255,.08); border-radius:16px; margin-top:14px;
+  }
+  .tile{
+    user-select:none; -webkit-user-drag:element;
+    padding:12px 12px; border-radius:14px; font-weight:900; font-size:24px; line-height:1;
+    background:linear-gradient(180deg,var(--tile),#ff2f6d);
+    color:#fff; box-shadow:0 8px 0 #ae1845,0 14px 24px rgba(0,0,0,.3);
+    border:2px solid rgba(255,255,255,.14); cursor:grab;
+  }
+  .tile.k{ background:linear-gradient(180deg,var(--tile2),#ff9f1c); box-shadow:0 8px 0 #c26f00,0 14px 24px rgba(0,0,0,.3)}
+  .tile.h{ background:linear-gradient(180deg,var(--tile3),#3dc9bd); box-shadow:0 8px 0 #25998f,0 14px 24px rgba(0,0,0,.3)}
+  .tile.r{ background:linear-gradient(180deg,var(--tile4),#7a6df5); box-shadow:0 8px 0 #5347cc,0 14px 24px rgba(0,0,0,.3)}
+  .tile[draggable="false"]{ cursor:default; filter:saturate(1.05) }
+
+  .section-title{ display:flex; align-items:center; gap:10px; margin:6px 2px 10px; font-weight:900; opacity:.95 }
+  .section-title .emoji{ filter: drop-shadow(0 2px 2px var(--shadow)) }
+
+  .footer{ text-align:center; opacity:.7; margin-top:18px; font-size:13px }
+
+  @media (max-width:870px){ .grid{ grid-template-columns:repeat(8,minmax(60px,1fr)) } }
+  @media (max-width:640px){
+    .grid{ grid-template-columns:repeat(6,minmax(56px,1fr)) }
+    .cell{ font-size:18px } .tile{ font-size:22px }
+  }
+</style>
+</head>
+<body>
+  <div class="parallax">
+    <div class="layer clouds"></div>
+    <div class="layer sushi"></div>
+  </div>
+
+  <header>
+    <div class="brand"><div class="logo">🍱🧠</div><span>Kana Bento – Drag & Drop</span></div>
+    <div class="hud">
+      <div class="badge">Mode: <span id="modeLabel">—</span></div>
+      <div class="badge">⏱ <span id="timer">00:00.0</span></div>
+      <div class="badge">🏆 Best: <span id="bestTime">—</span></div>
+    </div>
+    <div class="controls">
+      <button id="resetBtn" class="secondary" title="Reset (shuffle)">Reset</button>
+      <button id="hintBtn" class="secondary" aria-pressed="false">💡 Hints: Off</button>
+      <button id="soundBtn">🔊 Sound: On</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="panel" aria-label="Mode selection">
+      <div class="section-title"><span class="emoji">🎮</span>Choose a study mode</div>
+      <div class="menu">
+        <button class="mode-btn" data-mode="r-h">Romaji → Hiragana</button>
+        <button class="mode-btn" data-mode="r-k">Romaji → Katakana</button>
+        <button class="mode-btn" data-mode="h-r">Hiragana → Romaji</button>
+        <button class="mode-btn" data-mode="k-r">Katakana → Romaji</button>
+      </div>
+    </div>
+
+    <div id="gameArea" class="panel" style="display:none" aria-live="polite">
+      <div class="section-title"><span class="emoji">🧩</span>Match the tiles to the grid</div>
+      <div id="grid" class="grid" aria-label="Kana grid"></div>
+
+      <div class="section-title"><span class="emoji">🍣</span>Tile tray</div>
+      <div id="bank" class="bank" aria-label="Draggable tiles"></div>
+
+      <div id="status" class="footer">Drag tiles onto the grid. The timer starts after your first correct placement.</div>
+    </div>
+  </main>
+
+<script>
+(() => {
+  // ---------- Data ----------
+  const GOJUON = [
+    ["a","i","u","e","o"],
+    ["ka","ki","ku","ke","ko"],
+    ["sa","shi","su","se","so"],
+    ["ta","chi","tsu","te","to"],
+    ["na","ni","nu","ne","no"],
+    ["ha","hi","fu","he","ho"],
+    ["ma","mi","mu","me","mo"],
+    ["ya","","yu","","yo"],
+    ["ra","ri","ru","re","ro"],
+    ["wa","","","","o(wo)"],
+    ["n","","","",""]
+  ];
+
+  const HIRA = {
+    a:"あ", i:"い", u:"う", e:"え", o:"お",
+    ka:"か", ki:"き", ku:"く", ke:"け", ko:"こ",
+    sa:"さ", shi:"し", su:"す", se:"せ", so:"そ",
+    ta:"た", chi:"ち", tsu:"つ", te:"て", to:"と",
+    na:"な", ni:"に", nu:"ぬ", ne:"ね", no:"の",
+    ha:"は", hi:"ひ", fu:"ふ", he:"へ", ho:"ほ",
+    ma:"ま", mi:"み", mu:"む", me:"め", mo:"も",
+    ya:"や", yu:"ゆ", yo:"よ",
+    ra:"ら", ri:"り", ru:"る", re:"れ", ro:"ろ",
+    wa:"わ", "o(wo)":"を", n:"ん"
+  };
+
+  const KATA = {
+    a:"ア", i:"イ", u:"ウ", e:"エ", o:"オ",
+    ka:"カ", ki:"キ", ku:"ク", ke:"ケ", ko:"コ",
+    sa:"サ", shi:"シ", su:"ス", se:"セ", so:"ソ",
+    ta:"タ", chi:"チ", tsu:"ツ", te:"テ", to:"ト",
+    na:"ナ", ni:"ニ", nu:"ヌ", ne:"ネ", no:"ノ",
+    ha:"ハ", hi:"ヒ", fu:"フ", he:"ヘ", ho:"ホ",
+    ma:"マ", mi:"ミ", mu:"ム", me:"メ", mo:"モ",
+    ya:"ヤ", yu:"ユ", yo:"ヨ",
+    ra:"ラ", ri:"リ", ru:"ル", re:"レ", ro:"ロ",
+    wa:"ワ", "o(wo)":"ヲ", n:"ン"
+  };
+
+  // ---------- State & refs ----------
+  const state = {
+    mode:null, started:false, finished:false, startTime:0, tick:0,
+    soundOn:true, hintsOn:false, placed:0, total:0
+  };
+
+  const el = {
+    grid: document.getElementById('grid'),
+    bank: document.getElementById('bank'),
+    timer: document.getElementById('timer'),
+    best: document.getElementById('bestTime'),
+    area: document.getElementById('gameArea'),
+    status: document.getElementById('status'),
+    modeLabel: document.getElementById('modeLabel'),
+    resetBtn: document.getElementById('resetBtn'),
+    soundBtn: document.getElementById('soundBtn'),
+    hintBtn: document.getElementById('hintBtn'),
+  };
+
+  // ---------- Sounds (WebAudio) ----------
+  let audioCtx=null;
+  const ensureAudio=()=>{ if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)(); };
+  function bleep({type="sine", seq=[[880,0.08],[1320,0.08]], gain=0.04}={}){
+    if(!state.soundOn) return;
+    ensureAudio();
+    const now=audioCtx.currentTime; let t=0;
+    for(const [f,d,slide] of seq){
+      const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+      o.type=type; o.frequency.setValueAtTime(f,now+t);
+      if(slide) o.frequency.linearRampToValueAtTime(slide,now+t+d);
+      g.gain.value=gain; o.connect(g).connect(audioCtx.destination);
+      o.start(now+t); o.stop(now+t+d); t+=d+0.005;
+    }
+  }
+  const sCorrect=()=>bleep({type:"triangle", seq:[[740,0.06],[990,0.08],[1320,0.1]], gain:0.06});
+  const sWrong  =()=>bleep({type:"sawtooth", seq:[[200,0.25,110]], gain:0.05});
+  const sFinish =()=>bleep({type:"square", seq:[[660,0.12],[880,0.12],[990,0.18]], gain:0.07});
+
+  // ---------- Helpers ----------
+  const pad=(n,z=2)=>String(n).padStart(z,'0');
+  const fmt=(ms)=> ms<=0? "00:00.0" : `${pad(Math.floor(ms/60000))}:${pad(Math.floor(ms/1000)%60)}.${Math.floor(ms%1000/100)}`;
+  const shuffle=a=>{ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]];} return a; };
+  const bestKey=m=>`kana_bento_best_${m}`;
+  const loadBest=m=>{ const v=localStorage.getItem(bestKey(m)); return v?+v:null; };
+  const saveBest=(m,ms)=>{ const cur=loadBest(m); if(cur==null||ms<cur){ localStorage.setItem(bestKey(m),String(ms)); return true;} return false; };
+
+  // ---------- Controls ----------
+  document.querySelectorAll('.mode-btn').forEach(b=> b.addEventListener('click',()=>startMode(b.dataset.mode)));
+  el.resetBtn.addEventListener('click',()=>reset(true));
+  el.soundBtn.addEventListener('click',()=>{
+    state.soundOn=!state.soundOn;
+    el.soundBtn.textContent=state.soundOn? "🔊 Sound: On" : "🔇 Sound: Off";
+  });
+
+  const HINTS_KEY="kana_bento_hints_on";
+  const applyHints=()=>{
+    document.body.classList.toggle('hide-hints', !state.hintsOn);
+    el.hintBtn.textContent = state.hintsOn? "💡 Hints: On" : "💡 Hints: Off";
+    el.hintBtn.setAttribute("aria-pressed", state.hintsOn? "true":"false");
+  };
+  el.hintBtn.addEventListener('click',()=>{
+    state.hintsOn=!state.hintsOn; localStorage.setItem(HINTS_KEY, state.hintsOn?"1":"0"); applyHints();
+  });
+
+  // ---------- Build / Reset ----------
+  function startMode(mode){
+    state.mode=mode; state.started=false; state.finished=false; state.placed=0;
+    el.modeLabel.textContent=({"r-h":"Romaji → Hiragana","r-k":"Romaji → Katakana","h-r":"Hiragana → Romaji","k-r":"Katakana → Romaji"})[mode];
+    el.best.textContent = (loadBest(mode)? fmt(loadBest(mode)) : "—");
+    el.area.style.display="block";
+    buildGrid(); buildTiles(); reset(false);
+    window.scrollTo({top:0,behavior:"smooth"});
+  }
+
+  function reset(shuffleTiles){
+    stopTimer(); setTimer(0);
+    state.started=false; state.finished=false; state.placed=0;
+    el.status.textContent="Drag tiles onto the grid. The timer starts after your first correct placement.";
+    el.grid.querySelectorAll('.cell').forEach(c=>{ c.dataset.filled="false"; c.innerHTML=c.dataset.labelHtml; });
+    const tiles=[...el.bank.querySelectorAll('.tile')];
+    tiles.forEach(t=>{ t.setAttribute('draggable','true'); t.style.opacity=""; t.style.pointerEvents=""; el.bank.appendChild(t); });
+    if(shuffleTiles) tiles.forEach(()=> el.bank.appendChild(el.bank.children[Math.floor(Math.random()*el.bank.children.length)]));
+  }
+
+  function buildGrid(){
+    el.grid.innerHTML="";
+    const showRomajiOnGrid = (state.mode==="r-h"||state.mode==="r-k");
+    const map = (state.mode==="r-h"||state.mode==="h-r") ? HIRA : KATA;
+
+    let total=0;
+    for(let r=0;r<GOJUON.length;r++){
+      for(let c=0;c<5;c++){
+        const key=GOJUON[r][c];
+        const cell=document.createElement('div');
+        cell.className='cell';
+        if(!key){ cell.style.visibility="hidden"; el.grid.appendChild(cell); continue; }
+
+        const label = showRomajiOnGrid ? key : (map[key]||"");
+        const hint  = showRomajiOnGrid ? (map[key]||"") : key.replace("(wo)","");
+        cell.textContent=label;
+        const hintSpan=document.createElement('span'); hintSpan.className="hint"; hintSpan.textContent=hint; cell.appendChild(hintSpan);
+
+        cell.dataset.key=key; cell.dataset.filled="false"; cell.dataset.labelHtml=cell.innerHTML;
+        cell.addEventListener('dragover', e=>e.preventDefault());
+        cell.addEventListener('drop', onDrop);
+        el.grid.appendChild(cell); total++;
+      }
+    }
+    state.total=total; applyHints();
+  }
+
+  function buildTiles(){
+    el.bank.innerHTML="";
+    const fromRomaji = (state.mode==="r-h"||state.mode==="r-k");
+    const map = (state.mode==="r-h"||state.mode==="h-r") ? HIRA : KATA;
+
+    const data=[];
+    GOJUON.flat().forEach(key=>{
+      if(!key) return;
+      data.push({key, txt: fromRomaji ? (map[key]||"") : key, cls: pickStyle(key)});
+    });
+    shuffle(data).forEach(({key,txt,cls})=>{
+      const t=document.createElement('div');
+      t.className=`tile ${cls}`; t.textContent=txt; t.setAttribute('draggable','true'); t.dataset.key=key;
+      t.addEventListener('dragstart', onDragStart); t.addEventListener('dragend', onDragEnd);
+      t.addEventListener('pointerdown', pointerDrag); // touch fallback
+      el.bank.appendChild(t);
+    });
+  }
+  const pickStyle=k=>/^([kst])/i.test(k)?'k':/^([nmh])/i.test(k)?'h':/^([ryw])/i.test(k)?'r':'';
+
+  // ---------- Drag & Drop ----------
+  let dragEl=null;
+  function onDragStart(e){
+    dragEl=e.target;
+    e.dataTransfer.setData('text/plain', dragEl.dataset.key);
+    e.dataTransfer.effectAllowed="move";
+    setTimeout(()=> dragEl.style.opacity=".6", 0);
+  }
+  function onDragEnd(){ if(dragEl) dragEl.style.opacity=""; dragEl=null; }
+
+  function onDrop(e){
+    e.preventDefault();
+    const cell=e.currentTarget;
+    if(cell.dataset.filled==="true") return;
+    const key=e.dataTransfer.getData('text/plain');
+    if(!dragEl||!key) return;
+
+    if(key===cell.dataset.key){
+      // First correct -> start timer
+      if(!state.started){ startTimer(); }
+      sCorrect();
+      cell.dataset.filled="true"; cell.innerHTML="";
+      const locked=dragEl.cloneNode(true);
+      locked.setAttribute('draggable','false');
+      locked.style.boxShadow="none"; locked.style.transform="scale(1.02)";
+      cell.appendChild(locked);
+      dragEl.remove();
+      state.placed++; if(state.placed>=state.total) finish();
+    }else{
+      sWrong();
+      cell.animate([{transform:"translateX(0)"},{transform:"translateX(-4px)"},{transform:"translateX(4px)"},{transform:"translateX(0)"}],{duration:180});
+    }
+  }
+
+  // ---------- Pointer (touch) fallback ----------
+  function pointerDrag(ev){
+    if(ev.pointerType==="mouse") return;
+    const tile=ev.currentTarget; if(tile.getAttribute('draggable')==="false") return;
+    ev.preventDefault();
+
+    const r=tile.getBoundingClientRect(), parent=tile.parentElement;
+    const ghost=tile.cloneNode(true);
+    Object.assign(ghost.style,{position:"fixed",left:r.left+"px",top:r.top+"px",margin:"0",zIndex:"1000",pointerEvents:"none"});
+    document.body.appendChild(ghost);
+
+    const dx=ev.clientX-r.left, dy=ev.clientY-r.top;
+    const move=e=>{ ghost.style.left=(e.clientX-dx)+"px"; ghost.style.top=(e.clientY-dy)+"px"; };
+    const up=e=>{
+      document.removeEventListener('pointermove',move); document.removeEventListener('pointerup',up);
+      const t=document.elementFromPoint(e.clientX,e.clientY); const cell=t && t.closest('.cell');
+      if(cell && cell.dataset.filled!=="true" && tile.dataset.key===cell.dataset.key){
+        if(!state.started){ startTimer(); }
+        sCorrect(); cell.dataset.filled="true"; cell.innerHTML="";
+        const locked=tile.cloneNode(true); locked.setAttribute('draggable','false'); cell.appendChild(locked);
+        tile.remove(); ghost.remove(); state.placed++; if(state.placed>=state.total) finish(); return;
+      }
+      sWrong(); ghost.remove();
+      tile.animate([{transform:"translateY(0)"},{transform:"translateY(-6px)"},{transform:"translateY(0)"}],{duration:140});
+      parent.appendChild(tile);
+    };
+    document.addEventListener('pointermove',move);
+    document.addEventListener('pointerup',up,{once:true});
+  }
+
+  // ---------- Timer / Finish ----------
+  const setTimer=ms=> el.timer.textContent=fmt(ms);
+  function startTimer(){ state.started=true; state.startTime=performance.now(); state.tick=requestAnimationFrame(tick); }
+  function stopTimer(){ cancelAnimationFrame(state.tick); }
+  function tick(){ if(!state.started) return; setTimer(performance.now()-state.startTime); state.tick=requestAnimationFrame(tick); }
+  function finish(){
+    state.finished=true; stopTimer();
+    const elapsed=performance.now()-state.startTime;
+    const better=saveBest(state.mode, elapsed);
+    el.best.textContent=fmt(loadBest(state.mode)||elapsed);
+    el.status.innerHTML = better
+      ? `🎉 <b>New best!</b> Finished in <b>${fmt(elapsed)}</b>.`
+      : `🎉 Finished in <b>${fmt(elapsed)}</b>. Try to beat the best: <b>${el.best.textContent}</b>.`;
+    sFinish();
+  }
+
+  // ---------- Boot ----------
+  // Restore hint preference (default OFF)
+  const storedHints=localStorage.getItem(HINTS_KEY);
+  state.hintsOn = storedHints==="1"; // default false when null
+  applyHints();
+
+  // Auto-start with a default mode
+  document.addEventListener("DOMContentLoaded", ()=> startMode("r-h"));
+})();
+</script>
+</body>
+</html>
